@@ -57,6 +57,10 @@ def main():
     guided = commands.add_parser('install', help='guided installation from distro name, index or manifest')
     guided.add_argument('source', nargs='?', help='registered distro, local TOML or exact HTTPS URL')
     guided.add_argument('--manifest', '--release', dest='manifest', help='explicit index or installation manifest')
+    guided.add_argument('--no-split', action='store_true',
+                        help='install into the whole disk without asking (empty device, no iOS to keep)')
+    guided.add_argument('--password', help='password for the new system (skips the prompt)')
+    guided.add_argument('--pin', help='6-digit lock-screen PIN (skips the prompt)')
     launcher = commands.add_parser('launch', help="start an installed system from the device's boot entries")
     launcher.add_argument('--entry', help='boot entry id to start without asking')
     distros = commands.add_parser('distros', help='list or register distro index locations')
@@ -123,7 +127,8 @@ def main():
                 source = args.manifest or args.source
                 if not source:
                     raise ValueError('Specify a distro, index or manifest: orchard install SOURCE')
-                result = install(source, progress=progress)
+                result = install(source, progress=progress, no_split=args.no_split,
+                                 password=args.password, pin=args.pin)
             elif args.action == 'launch':
                 from orchard_cli.launch import launch
                 result = launch(entry=args.entry, progress=progress)

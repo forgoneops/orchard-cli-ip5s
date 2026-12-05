@@ -86,6 +86,26 @@ def options(layout) -> List[Option]:
     return sorted(result, key=lambda o: o.start)
 
 
+def whole_disk(layout) -> Option:
+    """--no-split: the whole disk as one free target (empty device, no iOS to keep).
+
+    Uses the largest free range; on an empty disk that is the entire disk.
+    """
+    block = layout['disk']['sector']
+    boot = boot_partition(layout)
+    needed = MIN_ROOT_BYTES + (0 if boot else BOOT_BYTES)
+    free = max((r for r in layout.get('free', []) if r['blocks'] * block >= needed),
+               key=lambda r: r['blocks'], default=None)
+    if free is None:
+        raise LayoutError('No free range large enough for a whole-disk install')
+    align = MIB // block
+    start = _align_up(free['start'], align)
+    end = _align_down(free['start'] + free['blocks'], align)
+    return Option('free', start, end - start,
+                  f'whole disk, {(end - start) * block / GIB:.1f} GiB',
+                  creates_boot=boot is None)
+
+
 def plan(layout, option: Option, image: Dict, entry: Dict, firmware: Optional[Dict] = None,
          account: bool = False) -> Dict:
     """The plan `install_device.py run` executes for one chosen option."""

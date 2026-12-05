@@ -10,7 +10,7 @@ from .state import exclusive_operation, private_directory
 from .progress import Clock, Progress
 from .protocol import Client
 from . import install_layout, install_remote as remote
-from .install_account import ask_secrets
+from .install_account import ask_secrets, fixed_secrets
 from .releases import default_manifest, resolve
 from .devices import choose
 
@@ -86,7 +86,8 @@ def entry_for(record, devicetree):
 
 
 @exclusive_operation
-def install(manifest=None, *, input_fn=input, secrets_fn=ask_secrets, progress=None):
+def install(manifest=None, *, input_fn=input, secrets_fn=ask_secrets, progress=None,
+            no_split=False, password=None, pin=None):
     clock, progress = Clock(), progress or Progress()
     adapter, device = choose()  # Definition of installation timing begins here.
     if not adapter.INSTALL:
@@ -97,6 +98,8 @@ def install(manifest=None, *, input_fn=input, secrets_fn=ask_secrets, progress=N
     progress.phase(f'{adapter.NAME} ({adapter.STATUS})')
     for line in caveats(adapter):
         progress.phase(line)
+    if adapter.PROFILE == 'n53':
+        progress.phase('A7 replug: when the installer starts, unplug the cable TWICE within 4 seconds.')
     answer = ask(clock, f'Install Linux on {adapter.NAME}? [Y/n] ', input_fn)
     if answer.lower() not in ('', 'y', 'yes'):
         progress.phase('Cancelled; no download or device mutation performed')
@@ -129,9 +132,13 @@ def install(manifest=None, *, input_fn=input, secrets_fn=ask_secrets, progress=N
             firmware = adapter.firmware_inputs(clock, progress)
         remote.put(connection, remote.SCRIPT.read_bytes(), remote.SCRIPT.name)
         (layout,) = [e for e in remote.run(connection, ['inspect']) if e['event'] == 'layout']
-        option = choose_target(layout, clock, input_fn=input_fn, output=progress.phase)
+        if no_split:
+            option = install_layout.whole_disk(layout)
+            progress.phase(f'--no-split: installing into the whole disk ({option.description})')
+        else:
+            option = choose_target(layout, clock, input_fn=input_fn, output=progress.phase)
         with clock.exclude('input'):
-            secrets = secrets_fn()
+            secrets = fixed_secrets(password, pin) if (password is not None or pin is not None) else secrets_fn()
         with tempfile.TemporaryDirectory(prefix='installation-', dir=private) as directory:
             mixin, mixin_record = adapter.prepare_mixin(firmware, Path(directory) / 'mixin')
             remote.put(connection, mixin.read_bytes(), 'firmware.tar.gz')

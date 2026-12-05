@@ -40,3 +40,11 @@ def ask_secrets(ask=getpass.getpass, say=print):
     password = _ask_twice('Password for the new system', password_problem, ask, say)
     pin = _ask_twice('6-digit lock-screen PIN', pin_problem, ask, say)
     return {'password': password, 'pin': pin}
+
+
+def fixed_secrets(password, pin):
+    """Secrets supplied on the command line (--password/--pin): no prompts."""
+    problem = password_problem(password) or pin_problem(pin)
+    if problem:
+        raise ValueError(problem)
+    return {'password': password, 'pin': pin}
